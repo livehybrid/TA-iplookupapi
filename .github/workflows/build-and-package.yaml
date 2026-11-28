@@ -24,20 +24,30 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
+  # The Splunk versions CI tests come from one file in
+  # livehybrid/deploy-splunk-app-action (splunk-versions.json).
+  splunk-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.v.outputs.matrix }}
+      newest: ${{ steps.v.outputs.newest }}
+    steps:
+      - id: v
+        uses: livehybrid/deploy-splunk-app-action/splunk-versions@v1
+
   package:
-    # ubuntu-24.04 because ubuntu-latest (26.04) has no Python 3.9, which the
-    # add-on build and Splunk 10.1-and-earlier parity need.
+    # ubuntu-24.04 because ubuntu-latest (26.04) has no Python 3.9.
     runs-on: ubuntu-24.04
     steps:
       - name: Package app
-        uses: livehybrid/deploy-splunk-app-action@main
+        uses: livehybrid/deploy-splunk-app-action@v1
         with:
           python-version: "3.9"
 
   appinspect:
     name: quality-appinspect
     needs: package
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-cli.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-cli.yml@v1
     with:
       tags: "cloud,future,private_victoria"
     secrets:
@@ -47,32 +57,25 @@ jobs:
     name: quality-appinspect-api
     needs:
       - appinspect
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-api.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/appinspect-api.yml@v1
     secrets:
       splunkbase_username: ${{ secrets.SPLUNKBASE_USERNAME }}
       splunkbase_password: ${{ secrets.SPLUNKBASE_PASSWORD }}
   
   integration-test:
     name: integration-test (splunk-docker)
-    needs: package
+    needs: [package, splunk-versions]
     if: github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        # 10.0 is the oldest Splunk this add-on is tested on; 10.6.0 is current
-        # (Postgres-backed KV store, Python 3.13 alongside 3.9).
-        splunk: ["10.0", "10.6.0"]
+        splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v7
-      # Splunk refuses searches below 5 GB free in its dispatch dir; a Splunk
-      # image or two left ubuntu-24.04 at ~13 GB (TA-aws-health, 26 Nov 2026).
-      # Drop preinstalled toolchains no job here uses.
       - name: Free runner disk
-        run: |
-          df -h / | tail -1
-          sudo rm -r -f /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h / | tail -1
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/free-disk@v1
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -84,19 +87,19 @@ jobs:
         shell: bash
         run: |
           ucc-gen build --source package --ta-version 1.0.0
-          rm -rf stage && mkdir -p stage
+          rm -r -f stage && mkdir -p stage
           cp -r output/TA-iplookupapi stage/TA-iplookupapi
           # Point the command at the mock freeipapi via the app-local override
           # file (search-command processes do not reliably inherit the env var).
           mkdir -p stage/TA-iplookupapi/local
           echo "http://mock:8080" > stage/TA-iplookupapi/local/freeipapi_base
-          chmod -R 777 stage/TA-iplookupapi
 
       - name: Start Splunk (wait for health)
-        working-directory: docker
-        env:
-          SPLUNK_IMAGE_TAG: ${{ matrix.splunk }}
-        run: docker compose up -d --wait --wait-timeout 360
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/start@v1
+        with:
+          version: ${{ matrix.splunk }}
+          app-dir: stage/TA-iplookupapi
+          app-dir-mode: "777"
 
       - name: Run integration suite
         env:
@@ -106,19 +109,24 @@ jobs:
           SPLUNK_CONTAINER: ta_iplookupapi_splunk
         run: pytest tests/ -v -ra
 
-      - name: Diagnostics on failure
+      - name: Command diagnostics on failure
+        # The command logs through search processes, so search _internal for them.
         if: failure()
-        working-directory: docker
         run: |
           docker exec ta_iplookupapi_splunk /opt/splunk/bin/splunk search \
             'search index=_internal (source=*iplookupapi* OR component=ChunkedExternProcessor OR component=SearchProcessor) earliest=-15m | head 25 | table _time component _raw' \
             -auth admin:Changeme1! 2>&1 | head -40 || true
-          docker compose logs --tail 40 mock || true
+
+      - name: Splunk logs on failure
+        if: failure()
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/logs@v1
+        with:
+          services: splunk mock
+          container: ta_iplookupapi_splunk
 
       - name: Tear down
         if: always()
-        working-directory: docker
-        run: docker compose down -v || true
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/teardown@v1
 
   live-real-api:
     name: live-real-api (real freeipapi)
@@ -131,18 +139,13 @@ jobs:
            github.event_name == 'workflow_dispatch' ||
            github.ref == 'refs/heads/main' ||
            startsWith(github.ref, 'refs/tags/')) }}
-    needs: package
+    needs: [package, splunk-versions]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      # Splunk refuses searches below 5 GB free in its dispatch dir; a Splunk
-      # image or two left ubuntu-24.04 at ~13 GB (TA-aws-health, 26 Nov 2026).
-      # Drop preinstalled toolchains no job here uses.
       - name: Free runner disk
-        run: |
-          df -h / | tail -1
-          sudo rm -r -f /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
-          df -h / | tail -1
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/free-disk@v1
+
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -156,13 +159,13 @@ jobs:
           ucc-gen build --source package --ta-version 1.0.0
           mkdir -p stage
           cp -r output/TA-iplookupapi stage/TA-iplookupapi
-          chmod -R 777 stage/TA-iplookupapi
 
       - name: Start Splunk (wait for health)
-        working-directory: docker
-        env:
-          SPLUNK_IMAGE_TAG: "10.6.0"
-        run: docker compose up -d --wait --wait-timeout 360
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/start@v1
+        with:
+          version: ${{ needs.splunk-versions.outputs.newest }}
+          app-dir: stage/TA-iplookupapi
+          app-dir-mode: "777"
 
       - name: Run real-API canary
         env:
@@ -175,8 +178,7 @@ jobs:
 
       - name: Tear down
         if: always()
-        working-directory: docker
-        run: docker compose down -v || true
+        uses: livehybrid/deploy-splunk-app-action/splunk-docker/teardown@v1
 
   publish-gh:
     permissions:
@@ -184,4 +186,4 @@ jobs:
     needs:
       - appinspect
       - integration-test
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/publish.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/publish.yml@v1

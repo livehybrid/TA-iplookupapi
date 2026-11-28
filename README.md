@@ -48,9 +48,9 @@ index=firewall | iplookupapi src_ip | stats count by countryName
 
 | Attribute | Value |
 |-----------|-------|
-| **Python runtime** | 3.13 on Splunk 10.2 and later, 3.9 on Splunk 10.1 and earlier |
-| **Expected compatible** | Splunk Enterprise and Cloud 9.3+ and 10.x |
-| **Tested in CI** | Real-Splunk harness (10.0 and 10.6) runs the command end-to-end against a mock upstream (batches with duplicates, IPv6, invalid and private values, 4xx/5xx, 429) + AppInspect `cloud`, `future`, `private_victoria` on every push; a non-gating canary against the real API on main, weekly and on dispatch |
+| **Python runtime** | 3.13 |
+| **Supported** | Splunk Enterprise and Cloud 10.4 and later |
+| **Tested in CI** | Real-Splunk harness (10.4 and the newest 10.6) runs the command end-to-end against a mock upstream (batches with duplicates, IPv6, invalid and private values, 4xx/5xx, 429) + AppInspect `cloud`, `future`, `private_victoria` on every push; a non-gating canary against the real API on main, weekly and on dispatch |
 | **Command protocol** | `splunklib.searchcommands` (v2 chunked) |
 
 The command is implemented with `splunklib.searchcommands` (the modern chunked
@@ -58,9 +58,7 @@ protocol, replacing the deprecated `splunk.Intersplunk` API). Its dependencies
 (`splunklib`, `requests`) are vendored and pinned to versions that stay
 3.9-clean.
 
-Splunk 10.2 and later ship Python 3.9 and 3.13 side by side; this add-on sets
-`python.required = 3.13`, so it runs on 3.13 there. Splunk 10.1 and earlier
-ignore `python.required` and run it on 3.9 (`python.version = python3`), so the
-code and vendored libraries stay 3.9-compatible (`requests < 2.33`,
-`splunk-sdk < 3`). CI runs the integration tests on Splunk 10.0 (Python 3.9)
-and 10.6 (Python 3.13) to hold both.
+The add-on sets `python.required = 3.13`, which every supported Splunk honours,
+so it runs on Python 3.13. New releases support Splunk 10.4 and later. For an
+older Splunk, use the last release that supported it (1.1.4 was tested on 10.0
+and 10.6).
