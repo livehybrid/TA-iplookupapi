@@ -55,8 +55,7 @@ index=firewall | iplookupapi src_ip | stats count by countryName
 
 The command is implemented with `splunklib.searchcommands` (the modern chunked
 protocol, replacing the deprecated `splunk.Intersplunk` API). Its dependencies
-(`splunklib`, `requests`) are vendored and pinned to versions that stay
-3.9-clean.
+(`splunklib`, `requests`) are vendored, built on Python 3.13.
 
 The add-on sets `python.required = 3.13`, which every supported Splunk honours,
 so it runs on Python 3.13. New releases support Splunk 10.4 and later. For an

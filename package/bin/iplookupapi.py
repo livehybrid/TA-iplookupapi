@@ -7,8 +7,8 @@ Enriches events with IP geolocation from the freeipapi.com API:
     ... | iplookupapi <ip_field>
 
 Rewritten from the deprecated splunk.Intersplunk API to
-splunklib.searchcommands (the v2 "chunked" protocol) so it runs on the vendored,
-3.9-pinned libraries.
+splunklib.searchcommands (the v2 "chunked" protocol) so it runs on the vendored
+libraries (built on Python 3.13).
 """
 import os
 import sys
