@@ -1,12 +1,18 @@
-# Runtime dependencies vendored into package/lib/ by ucc-gen at build time.
-# Every supported Splunk (10.4+) runs the add-on on Python 3.13 (python.required),
-# and CI builds on 3.13, so pip vendors 3.13 libraries. The old 3.9 caps
-# (requests <2.33, splunk-sdk <3) are gone.
+#
+# Runtime libraries vendored into package/lib/ by ucc-gen. Every supported Splunk (10.4+)
+# runs the add-on on Python 3.13 (python.required) and CI builds on 3.13.
+#
+# Each runtime library is capped below its next major, so a new major arrives as a
+# Dependabot pull request that runs the full Splunk matrix, instead of being vendored
+# unseen by the next build. Raise a cap in the same pull request that adopts the new major.
+# The floors are the versions CI built and tested on main (solnlib 8.2.2, splunktaucclib 8.2.0).
+#
 #   - splunktaucclib >= 8.2.0 : floor required by ucc-gen 6.5.2 (the app has a
 #     config UI / REST handler).
 #   - splunk-sdk provides splunklib (searchcommands).
-splunktaucclib>=8.2.0
-solnlib>=5.5.0
-splunk-sdk>=3.0.2
-requests>=2.34.2
+#
+splunktaucclib>=8.2.0,<9
+solnlib>=8.2.2,<9
+splunk-sdk>=3.0.2,<4
+requests>=2.34.2,<3
 certifi>=2026.11.20  # drops emSign ECC Root CA - G3 (eMudhra intermediate CA key compromise, Oct 2026); lib/ keeps whatever bundle it was built with
