@@ -160,6 +160,20 @@ jobs:
           EXPECT_APP_VERSION: ${{ steps.unpack.outputs.version }}
         run: pytest tests/ -v -ra
 
+      # Browser checks of the UCC Configuration page, on the same Splunk (after
+      # pytest, so neither suite sees the other's changes).
+      - name: Browser tests (Playwright)
+        if: ${{ !cancelled() }}
+        uses: livehybrid/deploy-splunk-app-action/playwright@v1
+        env:
+          SPLUNK_WEB_URL: http://localhost:8000
+          SPLUNK_MGMT_URL: https://localhost:8089
+          SPLUNK_USER: admin
+          SPLUNK_PASSWORD: Changeme1!
+        with:
+          ucc-helpers: ucc/ucc-helpers.js
+          artifact-name: e2e-results-${{ matrix.splunk }}
+
       - name: Command diagnostics on failure
         # The command logs through search processes, so search _internal for them.
         if: failure()
