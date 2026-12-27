@@ -107,15 +107,36 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install UCC framework + pytest
-        run: pip install --upgrade splunk-add-on-ucc-framework pytest
+      - name: Install pytest
+        run: pip install -r tests/requirements.txt
 
-      - name: Build add-on into stage/
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Unpack the shipped tarball into stage/
+        # The tests install the artefact the release ships (dist/*.tar.gz from the
+        # package job), not a second ucc-gen build made here. The mock override
+        # below is the only thing added, and it goes in local/.
+        id: unpack
         shell: bash
         run: |
-          ucc-gen build --source package --ta-version 1.0.0
-          rm -r -f stage && mkdir -p stage
-          cp -r output/TA-iplookupapi stage/TA-iplookupapi
+          set -euo pipefail
+          tarballs=(dist/TA-iplookupapi-*.tar.gz)
+          [ "${#tarballs[@]}" = 1 ] || { echo "::error::expected one dist tarball, found ${#tarballs[@]}"; exit 1; }
+          rm -r -f stage && mkdir -p stage/TA-iplookupapi
+          tar -xzf "${tarballs[0]}" -C stage/TA-iplookupapi --strip-components=1
+          # The version the package declares, read from the tarball itself.
+          v=$(tar -xzOf "${tarballs[0]}" TA-iplookupapi/default/app.conf | sed -n 's/^version *= *//p' | head -n 1)
+          [ -n "$v" ] || { echo "::error::no version in the tarball's app.conf"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "::notice::Testing ${tarballs[0]} (app.conf version $v)"
+
+      - name: Point the command at the mock
+        shell: bash
+        run: |
           # Point the command at the mock freeipapi via the app-local override
           # file (search-command processes do not reliably inherit the env var).
           mkdir -p stage/TA-iplookupapi/local
@@ -134,6 +155,9 @@ jobs:
           SPLUNK_USER: admin
           SPLUNK_PASSWORD: Changeme1!
           SPLUNK_CONTAINER: ta_iplookupapi_splunk
+          # The version the shipped tarball declares; test_installed_version.py
+          # checks the running app reports the same string.
+          EXPECT_APP_VERSION: ${{ steps.unpack.outputs.version }}
         run: pytest tests/ -v -ra
 
       - name: Command diagnostics on failure
@@ -178,15 +202,31 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Install UCC framework + pytest
-        run: pip install --upgrade splunk-add-on-ucc-framework pytest
+      - name: Install pytest
+        run: pip install -r tests/requirements.txt
 
-      - name: Build add-on into stage/ (no override, so the real API)
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+
+      - name: Unpack the shipped tarball into stage/
+        # The tests install the artefact the release ships (dist/*.tar.gz from the
+        # package job), not a second ucc-gen build made here. No mock override here: the real API.
+        id: unpack
         shell: bash
         run: |
-          ucc-gen build --source package --ta-version 1.0.0
-          mkdir -p stage
-          cp -r output/TA-iplookupapi stage/TA-iplookupapi
+          set -euo pipefail
+          tarballs=(dist/TA-iplookupapi-*.tar.gz)
+          [ "${#tarballs[@]}" = 1 ] || { echo "::error::expected one dist tarball, found ${#tarballs[@]}"; exit 1; }
+          rm -r -f stage && mkdir -p stage/TA-iplookupapi
+          tar -xzf "${tarballs[0]}" -C stage/TA-iplookupapi --strip-components=1
+          # The version the package declares, read from the tarball itself.
+          v=$(tar -xzOf "${tarballs[0]}" TA-iplookupapi/default/app.conf | sed -n 's/^version *= *//p' | head -n 1)
+          [ -n "$v" ] || { echo "::error::no version in the tarball's app.conf"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "::notice::Testing ${tarballs[0]} (app.conf version $v)"
 
       - name: Start Splunk (wait for health)
         uses: livehybrid/deploy-splunk-app-action/splunk-docker/start@v1
