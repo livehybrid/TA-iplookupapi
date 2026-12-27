@@ -53,10 +53,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v7
+      - name: Runtime libraries are capped below the next major
+        run: python3 tests/ci/check_lib_caps.py
+
       - name: Package app
         uses: livehybrid/deploy-splunk-app-action@v1
         with:
           check-vendored-python: require
+
+      - name: Every command and REST handler in the tarball pins Python 3.13
+        # python.required = 3.13 on each stanza (a handler without it runs on Splunk's
+        # older Python and dies importing the 3.13-only libraries).
+        run: python3 tests/ci/check_python_required.py dist/TA-iplookupapi-*.tar.gz 3.13
 
   appinspect:
     name: quality-appinspect
