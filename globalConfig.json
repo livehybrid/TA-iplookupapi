@@ -2,51 +2,19 @@
     "meta": {
         "name": "TA-iplookupapi",
         "restRoot": "TA-iplookupapi",
-        "version": "1.0.0",
+        "version": "9.9.9",
         "displayName": "IP Lookup API",
-        "schemaVersion": "0.0.3",
-        "supportedPythonVersion": ["3.13"]
+        "schemaVersion": "0.0.10",
+        "supportedPythonVersion": [
+            "3.13"
+        ]
     },
     "pages": {
         "configuration": {
             "title": "Configuration",
             "tabs": [
                 {
-                    "name": "logging",
-                    "title": "Logging",
-                    "entity": [
-                        {
-                            "label": "Log level",
-                            "type": "singleSelect",
-                            "options": {
-                                "disableSearch": true,
-                                "autoCompleteFields": [
-                                    {
-                                        "label": "DEBUG",
-                                        "value": "DEBUG"
-                                    },
-                                    {
-                                        "label": "INFO",
-                                        "value": "INFO"
-                                    },
-                                    {
-                                        "label": "WARNING",
-                                        "value": "WARNING"
-                                    },
-                                    {
-                                        "label": "ERROR",
-                                        "value": "ERROR"
-                                    },
-                                    {
-                                        "label": "CRITICAL",
-                                        "value": "CRITICAL"
-                                    }
-                                ]
-                            },
-                            "field": "loglevel",
-                            "defaultValue": "INFO"
-                        }
-                    ]
+                    "type": "loggingTab"
                 }
             ],
             "description": "Set up your add-on"
